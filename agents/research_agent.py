@@ -1,5 +1,6 @@
 from llm.gemini_client import generate as gemini_generate
 from llm.groq_client import generate as groq_generate
+from llm.groq_client import DEFAULT_MODEL as GROQ_DEFAULT_MODEL, FALLBACK_MODEL as GROQ_FALLBACK_MODEL
 
 
 def classify_report_type(query: str) -> str:
@@ -37,7 +38,7 @@ Return only the classification name from the list above (e.g. "SPORTS_RIVALRY" o
         import sys
         print(f"Gemini error during classification: {e}, trying Groq...", file=sys.stderr)
         try:
-            response = groq_generate(classification_prompt, model="llama-3.3-70b-versatile").strip()
+            response = groq_generate(classification_prompt).strip()
             response_clean = response.replace('"', '').replace("'", "").strip()
         except Exception as groq_err:
             print(f"Groq error during classification: {groq_err}", file=sys.stderr)
@@ -141,7 +142,7 @@ Return only the domain name from the list above (e.g. "Motorsport Analysis" or "
         import sys
         print(f"Gemini error during domain classification: {e}, trying Groq...", file=sys.stderr)
         try:
-            response = groq_generate(classification_prompt, model="llama-3.3-70b-versatile").strip()
+            response = groq_generate(classification_prompt).strip()
             response_clean = response.replace('"', '').replace("'", "").strip()
         except Exception as groq_err:
             print(f"Groq error during domain classification: {groq_err}", file=sys.stderr)
@@ -759,8 +760,8 @@ Provide a closing summary.
     if gemini_configured():
         providers.append(("Gemini", gemini_generate, "gemini-2.5-flash"))
     providers += [
-        ("Groq", groq_generate, "llama-3.3-70b-versatile"),
-        ("Groq", groq_generate, "llama-3.1-8b-instant")
+        ("Groq", groq_generate, GROQ_DEFAULT_MODEL),
+        ("Groq", groq_generate, GROQ_FALLBACK_MODEL)
     ]
     
     backoff = [2, 5, 10]

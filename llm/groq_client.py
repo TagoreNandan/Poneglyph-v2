@@ -5,7 +5,10 @@ from groq import Groq
 
 load_dotenv()
 
-DEFAULT_MODEL = "llama-3.3-70b-versatile"
+# Groq retires models over time; override these in the environment when it does.
+# List the models your key can use: GET https://api.groq.com/openai/v1/models
+DEFAULT_MODEL = (os.getenv("GROQ_MODEL") or "openai/gpt-oss-120b").strip()
+FALLBACK_MODEL = (os.getenv("GROQ_FALLBACK_MODEL") or "openai/gpt-oss-20b").strip()
 
 _client = None
 
@@ -26,15 +29,22 @@ def is_configured() -> bool:
 
 
 def generate(prompt, model=DEFAULT_MODEL):
+    model = model or DEFAULT_MODEL
+    extra = {}
+    if model.startswith("openai/gpt-oss"):
+        # Reasoning models: keep thinking short so output stays within
+        # free-tier token limits.
+        extra["reasoning_effort"] = "low"
     response = _get_client().chat.completions.create(
-        model=model or DEFAULT_MODEL,
+        model=model,
         messages=[
             {
                 "role": "user",
                 "content": prompt
             }
         ],
-        temperature=0.2
+        temperature=0.2,
+        **extra
     )
 
     return (
