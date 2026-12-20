@@ -684,7 +684,7 @@ def calculate_image_quality_score(image_metadata: dict, topic: str, base_quality
 def search_serper_images(query: str) -> dict:
     import requests
     import os
-    serper_api_key = os.getenv("SERPER_API_KEY")
+    serper_api_key = (os.getenv("SERPER_API_KEY") or "").strip()
     if not serper_api_key:
         print("Warning: SERPER_API_KEY not found in environment variables.")
         return {}
@@ -982,7 +982,7 @@ Follow these rules:
             queries = [topic]
             
         # 2. Retrieve candidate images along with search result context in parallel
-        client = TavilyClient(api_key=os.getenv("TAVILY_API_KEY"))
+        client = TavilyClient(api_key=(os.getenv("TAVILY_API_KEY") or "").strip())
         seen_urls = set()
         
         def run_single_search(q):
@@ -1283,6 +1283,7 @@ def writer_node(state: ResearchState):
         not report_to_format or
         "temporarily unavailable" in report_to_format.lower() or
         "no report was generated" in report_to_format.lower() or
+        "research generation could not be completed" in report_to_format.lower() or
         "failed" in report_to_format.lower()[:100]
     )
     

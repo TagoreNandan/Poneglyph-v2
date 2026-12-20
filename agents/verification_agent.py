@@ -138,7 +138,7 @@ def calculate_reliability_score(url: str, source_type: str = "web") -> tuple:
 
 def verify_serper_search(query: str) -> list:
     import requests
-    serper_api_key = os.getenv("SERPER_API_KEY")
+    serper_api_key = (os.getenv("SERPER_API_KEY") or "").strip()
     if not serper_api_key:
         print("Warning: SERPER_API_KEY not found in environment variables.")
         return []

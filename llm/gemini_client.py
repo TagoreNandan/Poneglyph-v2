@@ -22,14 +22,14 @@ _client = None
 
 
 def is_configured() -> bool:
-    return bool(os.getenv("GEMINI_API_KEY"))
+    return bool((os.getenv("GEMINI_API_KEY") or "").strip())
 
 
 def _get_client():
     global _client
     if _client is None:
         from google import genai
-        _client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
+        _client = genai.Client(api_key=os.getenv("GEMINI_API_KEY", "").strip())
     return _client
 
 

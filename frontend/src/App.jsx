@@ -1023,7 +1023,7 @@ function App() {
   const duplicationRate = totalReports > 0 ? (((totalReports - activeQueries) / totalReports) * 100).toFixed(1) + "%" : "0%";
   
   const recentReports = getCleanedHistory()
-    .filter(item => item && item.title && item.id !== showcaseReportId)
+    .filter(item => item && item.title && item.id !== showcaseReportId && item.title !== showcaseTitle)
     .slice(0, 3);
 
   // Previous/Next page bindings in history

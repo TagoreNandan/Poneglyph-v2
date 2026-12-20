@@ -8,9 +8,7 @@ from llm.gemini_client import generate as gemini_generate
 load_dotenv()
 
 client = TavilyClient(
-    api_key=os.getenv(
-        "TAVILY_API_KEY"
-    )
+    api_key=(os.getenv("TAVILY_API_KEY") or "").strip()
 )
 
 TRUST_BOOSTS = {
@@ -270,7 +268,7 @@ Do not output any explanation or extra text. Output ONLY the JSON block.
     return [scores[i] for i in range(len(sources))]
 
 def search_serper(query: str) -> list:
-    serper_api_key = os.getenv("SERPER_API_KEY")
+    serper_api_key = (os.getenv("SERPER_API_KEY") or "").strip()
     if not serper_api_key:
         print("Warning: SERPER_API_KEY not found in environment variables.")
         return []

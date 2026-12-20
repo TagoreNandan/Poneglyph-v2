@@ -14,7 +14,7 @@ def _get_client():
     """Create the Groq client on first use so the app can boot without a key."""
     global _client
     if _client is None:
-        api_key = os.getenv("GROQ_API_KEY")
+        api_key = (os.getenv("GROQ_API_KEY") or "").strip()
         if not api_key:
             raise RuntimeError("GROQ_API_KEY is not set")
         _client = Groq(api_key=api_key)
@@ -22,7 +22,7 @@ def _get_client():
 
 
 def is_configured() -> bool:
-    return bool(os.getenv("GROQ_API_KEY"))
+    return bool((os.getenv("GROQ_API_KEY") or "").strip())
 
 
 def generate(prompt, model=DEFAULT_MODEL):
