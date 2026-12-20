@@ -54,7 +54,16 @@ def numberize_source_mentions(text: str, num_sources: int = 0) -> str:
     return body + rest
 
 
+def convert_native_citation_tags(text: str) -> str:
+    """gpt-oss sometimes cites as "【1†L1-L4】" or "【1】"; turn those into "[1]"."""
+    if not text:
+        return text
+    text = re.sub(r'【\s*(\d+)(?:†[^】]*)?】', r'[\1]', text)
+    return re.sub(r'【[^】]*】', '', text)  # drop any other tool-style tags
+
+
 def normalize_citations(text: str, num_sources: int = 0) -> str:
+    text = convert_native_citation_tags(text)
     return collapse_repeated_citations(numberize_source_mentions(text, num_sources))
 
 

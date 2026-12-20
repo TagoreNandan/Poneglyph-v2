@@ -1,3 +1,4 @@
+from agents.citations import normalize_citations
 import re
 from llm.gemini_client import generate
 from agents.search_agent import search_web
@@ -89,7 +90,7 @@ QUESTION:
 {question}
 """
     try:
-        return generate(prompt)
+        return normalize_citations(generate(prompt))
     except Exception as e:
         # Fallback to pure-report context in case of LLM error
         fallback_prompt = f"""
@@ -107,6 +108,6 @@ QUESTION:
 {question}
 """
         try:
-            return generate(fallback_prompt)
+            return normalize_citations(generate(fallback_prompt))
         except Exception:
             return "I'm sorry, the chat service is currently experiencing high load. Please try again in a moment."

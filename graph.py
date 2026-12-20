@@ -283,6 +283,15 @@ def calculate_quality_metrics(report: str, sources: list, current_year=2026):
                     excerpt = s
                     break
             
+        if excerpt:
+            # Source pages often carry markdown (bold markers, table pipes,
+            # heading hashes); show the excerpt as plain text.
+            excerpt = re.sub(r'\*\*|__', '', excerpt)
+            excerpt = re.sub(r'\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?', ' ', excerpt)
+            excerpt = re.sub(r'\s*\|\s*', ' | ', excerpt)
+            excerpt = re.sub(r'(\s*\|\s*){2,}', ' | ', excerpt)
+            excerpt = re.sub(r'^#+\s*', '', excerpt)
+            excerpt = re.sub(r'\s{2,}', ' ', excerpt).strip(' |')
         if len(excerpt) > 400:
             excerpt = excerpt[:400] + "..."
             
