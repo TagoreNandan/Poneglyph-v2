@@ -1,3 +1,4 @@
+import os
 from typing import TypedDict, Dict, Any
 import re
 import urllib.parse
@@ -407,6 +408,17 @@ def route_decision(state: ResearchState):
 def critic_node(state: ResearchState):
     print("CRITIC NODE EXECUTED")
     report = state.get("report", "")
+
+    # The critic re-writes the whole report, which roughly doubles LLM usage per
+    # request. It is off by default to stay inside free-tier limits; set
+    # ENABLE_CRITIC=1 to turn it on.
+    if os.getenv("ENABLE_CRITIC", "0") != "1":
+        log = state.get("activity_log", []) + [{"agent": "Critic Agent", "action": "Skipped (ENABLE_CRITIC not set)"}]
+        return {
+            "critic_report": {},
+            "insights": {},
+            "activity_log": log
+        }
     
     # Bypass Critic LLM call if the report failed
     is_failed = (
@@ -1259,8 +1271,13 @@ def fetch_report_images(topic: str) -> list:
 
 def writer_node(state: ResearchState):
     print("WRITER NODE EXECUTED")
-    critic_data = state.get("critic_report")
+    critic_data = state.get("critic_report") or {}
     report_to_format = state["report"]
+
+    # Use the critic's revision when it ran and returned a full-length report.
+    improved = critic_data.get("improved_report") if isinstance(critic_data, dict) else None
+    if isinstance(improved, str) and report_to_format and len(improved) >= 0.6 * len(report_to_format):
+        report_to_format = improved
 
     is_failed = (
         not report_to_format or

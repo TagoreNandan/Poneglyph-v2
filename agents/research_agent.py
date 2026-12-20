@@ -212,6 +212,12 @@ Return only the domain name from the list above (e.g. "Motorsport Analysis" or "
     return "General Research"
 
 
+import os as _os
+
+# Per-source cap inside the report prompt (Groq free tier: ~12k tokens/minute).
+MAX_PROMPT_SOURCE_CHARS = int(_os.getenv("MAX_SOURCE_CHARS", "2500"))
+
+
 def generate_research_summary(
     query,
     search_results,
@@ -250,7 +256,7 @@ YEAR:
 {result.get('year', 'Unknown Year')}
 
 CONTENT:
-{str(content)[:25000]}
+{str(content)[:MAX_PROMPT_SOURCE_CHARS]}
 """
 
     category = classify_report_type(query)
@@ -746,10 +752,14 @@ Provide a closing summary.
     import time
     import sys
 
-    providers = [
-        ("Gemini", gemini_generate, "gemini-2.5-flash"),
+    from llm.gemini_client import is_configured as gemini_configured
+
+    # Gemini is optional: without GEMINI_API_KEY the chain is Groq-only.
+    providers = []
+    if gemini_configured():
+        providers.append(("Gemini", gemini_generate, "gemini-2.5-flash"))
+    providers += [
         ("Groq", groq_generate, "llama-3.3-70b-versatile"),
-        ("Gemini", gemini_generate, "gemini-1.5-pro"),
         ("Groq", groq_generate, "llama-3.1-8b-instant")
     ]
     

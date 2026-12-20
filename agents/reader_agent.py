@@ -1,5 +1,8 @@
-from llm.gemini_client import generate as gemini_generate
-from llm.groq_client import generate as groq_generate
+import os
+
+# Characters kept per source. 5 sources x 2,500 chars keeps one report prompt
+# comfortably inside Groq's free-tier tokens-per-minute limit.
+MAX_SOURCE_CHARS = int(os.getenv("MAX_SOURCE_CHARS", "2500"))
 
 
 def summarize_source(source):
@@ -11,8 +14,8 @@ def summarize_source(source):
     
     # Return directly truncated content to save Gemini calls/tokens
     truncated = content.strip()
-    if len(truncated) > 5000:
-        truncated = truncated[:5000] + "..."
+    if len(truncated) > MAX_SOURCE_CHARS:
+        truncated = truncated[:MAX_SOURCE_CHARS] + "..."
         
     return {
         "title": source["title"],

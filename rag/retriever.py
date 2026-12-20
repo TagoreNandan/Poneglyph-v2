@@ -6,9 +6,15 @@ collection = get_collection()
 
 def retrieve(query, k=3):
 
-    query_embedding = get_embedding(
-        query
-    )
+    # The local knowledge base is a bonus source: if the embedding model
+    # can't load (e.g. first-use download blocked), carry on without it.
+    try:
+        query_embedding = get_embedding(
+            query
+        )
+    except Exception as e:
+        print(f"RAG retrieval skipped: {e}")
+        return []
 
     results = collection.query(
         query_embeddings=[

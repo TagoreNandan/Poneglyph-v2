@@ -27,3 +27,4 @@ frontend/dist/
 .env.local
 
 scratch/
+.venv/

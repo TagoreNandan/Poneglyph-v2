@@ -1,7 +1,12 @@
 import io
+import os
 import re
 import json
-from fastapi import FastAPI, HTTPException
+import time
+import threading
+from collections import defaultdict, deque
+from datetime import date
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
@@ -86,13 +91,68 @@ app = FastAPI(title="Poneglyph Intelligence Backend API")
 # Initialize database and prepopulate baseline reports
 init_db()
 
+_allowed_origins = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "*").split(",") if o.strip()]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Adjust for production
-    allow_credentials=True,
+    allow_origins=_allowed_origins,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# -----------------
+# Usage limits (public demo)
+# -----------------
+# In-memory, per process: enough to stop one visitor from draining the free
+# Groq/Tavily quotas. Tune with env vars; 0 disables a limit.
+RESEARCH_PER_IP_PER_HOUR = int(os.getenv("RESEARCH_PER_IP_PER_HOUR", "5"))
+CHAT_PER_IP_PER_HOUR = int(os.getenv("CHAT_PER_IP_PER_HOUR", "20"))
+MAX_REPORTS_PER_DAY = int(os.getenv("MAX_REPORTS_PER_DAY", "60"))
+
+_rate_lock = threading.Lock()
+_hits = defaultdict(deque)          # (bucket, ip) -> timestamps
+_daily = {"day": date.today(), "count": 0}
+
+
+def _client_ip(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+def _check_rate(request: Request, bucket: str, per_hour: int):
+    if per_hour <= 0:
+        return
+    key = (bucket, _client_ip(request))
+    now = time.time()
+    with _rate_lock:
+        q = _hits[key]
+        while q and now - q[0] > 3600:
+            q.popleft()
+        if len(q) >= per_hour:
+            retry = int(3600 - (now - q[0])) + 1
+            raise HTTPException(
+                status_code=429,
+                detail=f"Demo limit reached: {per_hour} requests per hour. Try again in {retry // 60 + 1} minutes, or browse the archived reports."
+            )
+        q.append(now)
+
+
+def _check_daily_cap():
+    if MAX_REPORTS_PER_DAY <= 0:
+        return
+    with _rate_lock:
+        today = date.today()
+        if _daily["day"] != today:
+            _daily["day"], _daily["count"] = today, 0
+        if _daily["count"] >= MAX_REPORTS_PER_DAY:
+            raise HTTPException(
+                status_code=429,
+                detail="The live demo has reached today's report limit. Browse the archived reports, or try again tomorrow."
+            )
+        _daily["count"] += 1
 
 # -----------------
 # Pydantic Models
@@ -330,6 +390,10 @@ def generate_pdf(text: str, insights: Dict[str, Any], show_citations: bool = Fal
         def repl_markdown_link(match):
             visible_text = match.group(1)
             url_part = match.group(2)
+            # In-page anchors copied from scraped pages (e.g. "#ref25") don't
+            # exist in the PDF and make ReportLab fail; keep only the text.
+            if url_part.startswith("#") and not re.match(r'^#source-card-\d+$', url_part):
+                return visible_text
             if visible_text.startswith("http://") or visible_text.startswith("https://") or visible_text.startswith("www."):
                 visible_text = wrap_escaped_url(visible_text)
             return f'<a href="{url_part}" color="#4F46E5"><u>{visible_text}</u></a>'
@@ -1024,9 +1088,31 @@ def generate_pdf(text: str, insights: Dict[str, Any], show_citations: bool = Fal
 # API Endpoints
 # -----------------
 
+@app.get("/api/health")
+def health():
+    from llm import gemini_client, groq_client
+    return {
+        "status": "ok",
+        "llm": {
+            "groq": groq_client.is_configured(),
+            "gemini": gemini_client.is_configured()
+        },
+        "search": {
+            "tavily": bool(os.getenv("TAVILY_API_KEY")),
+            "serper": bool(os.getenv("SERPER_API_KEY"))
+        }
+    }
+
+
 @app.post("/api/research")
-def run_research(req: ResearchRequest):
+def run_research(req: ResearchRequest, request: Request):
     print(f"DIAGNOSTIC: Request received [Query: {req.query}]")
+    if not req.query or not req.query.strip():
+        raise HTTPException(status_code=400, detail="Query is empty.")
+    if len(req.query) > 300:
+        raise HTTPException(status_code=400, detail="Query is too long (300 characters max).")
+    _check_rate(request, "research", RESEARCH_PER_IP_PER_HOUR)
+    _check_daily_cap()
     try:
         result = graph.invoke({"query": req.query, "bypass_ambiguity": req.bypass_ambiguity})
         print(f"DIAGNOSTIC: Report generated successfully [Query: {req.query}]")
@@ -1147,7 +1233,11 @@ def get_report(report_id: int):
     }
 
 @app.delete("/api/report/{report_id}")
-def delete_report(report_id: int):
+def delete_report(report_id: int, request: Request):
+    # Deleting is off on the public demo unless ADMIN_TOKEN is set and sent.
+    admin_token = os.getenv("ADMIN_TOKEN")
+    if not admin_token or request.headers.get("x-admin-token") != admin_token:
+        raise HTTPException(status_code=403, detail="Deleting reports is disabled on the public demo.")
     try:
         delete_report_by_id(report_id)
         return {"status": "success"}
@@ -1155,7 +1245,8 @@ def delete_report(report_id: int):
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/api/chat")
-def handle_chat(req: ChatRequest):
+def handle_chat(req: ChatRequest, request: Request):
+    _check_rate(request, "chat", CHAT_PER_IP_PER_HOUR)
     try:
         answer = chat_with_report(req.report, req.question, req.history)
         return {"answer": answer}
@@ -1180,18 +1271,10 @@ def validate_pdf_data(text: str, insights: Dict[str, Any]) -> str:
     if "Poneglyph Intelligence Intelligence" in text:
         return "Duplicate branding text 'Poneglyph Intelligence Intelligence' found."
         
-    lines = text.split("\n")
-    headers = set()
-    for line in lines:
-        line_strip = line.strip()
-        if line_strip.startswith("#"):
-            h_clean = line_strip.lstrip("#").strip().lower()
-            if h_clean in ["topic", "generated on", "references", "evidence appendix", "research metadata"]:
-                continue
-            if h_clean in headers:
-                return f"Duplicate heading '{line_strip}' found in report content."
-            headers.add(h_clean)
-            
+    # Repeated headings are allowed: arXiv reports repeat "Abstract Summary" and
+    # "Key Contributions" once per paper, and rejecting them blocked every
+    # academic PDF.
+
     if re.search(r'Page\s+\[\d+(?!\s*\])', text):
         return "Malformed references format (broken unclosed bracket) found."
         
@@ -1212,11 +1295,27 @@ def export_pdf(req: PDFRequest):
             sources_count = req.insights.get("unique_sources", 0)
             req.report += f"\n\n## RESEARCH METADATA\n\n- Processed Sources: {sources_count}"
 
+        # Older reports list references as "[1] [Title](url)"; rewrite them to
+        # "[1] Title" + URL on the next line instead of rejecting the export.
+        req.report = re.sub(
+            r'^\[(\d+)\]\s+\[([^\]]*)\]\(([^)\s]+)\)\s*$',
+            r'[\1] \2\n\3',
+            req.report,
+            flags=re.MULTILINE
+        )
+
         val_error = validate_pdf_data(req.report, req.insights)
         if val_error:
             print(f"PDF Quality Audit Aborted: {val_error}")
             raise HTTPException(status_code=400, detail=f"PDF Quality Audit Failed: {val_error}")
             
+        # The placeholder appendix/metadata headings only exist to pass the
+        # check above; the PDF builds the real appendix and metadata pages
+        # itself, so drop the placeholders (and the trailing sign-off) here.
+        req.report = re.sub(r'\n#{1,2} Evidence Appendix\s*\n+All source data (?:has been )?verified\.?[ \t]*', '\n', req.report)
+        req.report = re.sub(r'\n#{1,2} RESEARCH METADATA\s*\n(?:[ \t]*[-\u2022] [^\n]*\n?)*', '\n', req.report)
+        req.report = re.sub(r'\n-{3,}\s*\n+Compiled by Poneglyph Intelligence\s*$', '\n', req.report.rstrip()) + "\n"
+
         buffer = generate_pdf(req.report, req.insights, show_citations=req.show_citations)
         return StreamingResponse(
             buffer, 
@@ -1229,7 +1328,9 @@ def export_pdf(req: PDFRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.get("/api/diagnostics/image-selection")
-def get_image_selection_diagnostics(topic: str):
+def get_image_selection_diagnostics(topic: str, request: Request):
+    # Runs several LLM and search calls, so it shares the research limit.
+    _check_rate(request, "research", RESEARCH_PER_IP_PER_HOUR)
     try:
         from graph import get_image_diagnostics
         diag = get_image_diagnostics(topic)

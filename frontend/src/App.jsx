@@ -2,7 +2,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Search, Archive, Folder, Settings, Download, FileText, Activity, AlertCircle, ArrowRight, MessageSquare, Loader, X, ExternalLink, ChevronRight, HelpCircle, ShieldAlert, Trash2, Eye, EyeOff } from 'lucide-react';
-import { fetchHistory, fetchReport, generateResearch, sendChat, downloadPDF, deleteReportApi } from './api';
+import { fetchHistory, fetchReport, generateResearch, sendChat, downloadPDF, deleteReportApi, isApiReachable, describeApiError } from './api';
+import archive from './archive/archive.json';
 import './index.css';
 
 // Client-side report parser to map metadata and separate images (Goal & Step 4 Rules)
@@ -81,93 +82,6 @@ const parseReportMarkdown = (markdown, fallbackTopic = '') => {
   return { topic, date, body, references, images };
 };
 
-const staticFeaturedReport = {
-  id: "featured-sustainability",
-  title: "The Neural Network Sustainability Crisis: A Journalistic Audit",
-  route: "WEB",
-  content: `# Research Report
-
-## Topic
-
-The Neural Network Sustainability Crisis: A Journalistic Audit
-
-## Generated On
-
-2026-06-07 12:00:00
-
----
-
-![Image](https://images.unsplash.com/photo-1620712943543-bcc4688e7485?q=80&w=600&auto=format&fit=crop)
-
-### Executive Summary
-The rapid scale-up of generative neural networks has triggered a quiet sustainability crisis. While public focus remains on operational carbon emissions from data centers, a deeper threat lies in the linguistic and cognitive ecosystem: the dilution of original data layers. This audit explores the dual crises of physical energy resource depletion and training data degradation.
-
-### 1. Physical Sustainability and Energy Constraints
-Data centers powering frontier models consume vast amounts of electricity and water. As of 2026, training a single next-generation foundation model requires gigawatt-hour scale footprints, straining local grids [1]. In regions like Ireland and Virginia, data center demand threatens grid stability, forcing operators to invest in dedicated nuclear power or grid-scale battery arrays [2].
-
-### 2. The Semantic Sustainability Crisis (Model Collapse)
-Linguistic sustainability is equally threatened. As AI-generated content saturates the web, future models are inevitably trained on their own outputs. This recursive training loop induces "model collapse" — a degenerative process where models lose representation of rare or nuanced linguistic structures, leading to cognitive simplification and homogenized outputs [3][4]. Protecting original, human-crafted data layers has become the digital equivalent of preserving seed vaults.
-
-## References
-
-[1] Marfa Institute for Digital Humanities (2025). *Operational energy footprints of generative foundations*. [Source Link](https://silentfilmcalendar.org/reviews/operational-energy-footprints)
-[2] Vance, E. (2026). *Recursive loops: The linguistic debt of automated web scraping*. [Source Link](https://www.slideshare.net/slideshow/recursive-loops-linguistic-debt)
-[3] Kyoto Archive Lab (2025). *Artisanal data layers: The protection of human expression*. [Source Link](https://www.wfcn.co/ccp/article/artisanal-data-layers)
-[4] Carter, R. et al. (2024). *Model collapse in recursive architectures*. [Source Link](https://en.as.com/meristation/news/model-collapse-recursive)`,
-  sources: [
-    {
-      title: "Operational energy footprints of generative foundations",
-      url: "https://silentfilmcalendar.org/reviews/operational-energy-footprints"
-    },
-    {
-      title: "Recursive loops: The linguistic debt of automated web scraping",
-      url: "https://www.slideshare.net/slideshow/recursive-loops-linguistic-debt"
-    },
-    {
-      title: "Artisanal data layers: The protection of human expression",
-      url: "https://www.wfcn.co/ccp/article/artisanal-data-layers"
-    },
-    {
-      title: "Model collapse in recursive architectures",
-      url: "https://en.as.com/meristation/news/model-collapse-recursive"
-    }
-  ],
-  insights: {
-    word_count: 280,
-    references_used: 4,
-    unique_sources: 4,
-    average_source_freshness: 2025.0,
-    citation_density: 0.08,
-    evidence_coverage: 0.75,
-    evidence_panel: [
-      {
-        index: 1,
-        title: "Operational energy footprints of generative foundations",
-        url: "https://silentfilmcalendar.org/reviews/operational-energy-footprints",
-        excerpt: "Training next-generation foundation models requires gigawatt-hour scale footprints, straining local grids."
-      },
-      {
-        index: 2,
-        title: "Recursive loops: The linguistic debt of automated web scraping",
-        url: "https://www.slideshare.net/slideshow/recursive-loops-linguistic-debt",
-        excerpt: "Operator demand threatens grid stability, forcing investment in dedicated energy grids."
-      },
-      {
-        index: 3,
-        title: "Artisanal data layers: The protection of human expression",
-        url: "https://www.wfcn.co/ccp/article/artisanal-data-layers",
-        excerpt: "As AI-generated content saturates the web, future models are inevitably trained on their own outputs."
-      },
-      {
-        index: 4,
-        title: "Model collapse in recursive architectures",
-        url: "https://en.as.com/meristation/news/model-collapse-recursive",
-        excerpt: "Recursive training loops induce model collapse, losing representation of rare structures."
-      }
-    ]
-  }
-};
-
 const extractExcerpt = (body) => {
   if (!body) return '';
   const summaryMatch = body.match(/(?:###?\s*Executive\s+Summary|###?\s*Summary)[\r\n]+([\s\S]+?)(?=[\r\n]+###?|$)/i);
@@ -180,6 +94,28 @@ const extractExcerpt = (body) => {
     return text.slice(0, 160) + (text.length > 160 ? '...' : '');
   }
   return '';
+};
+
+// Default showcase: the first archived report bundled with the site.
+const DEFAULT_SHOWCASE = (() => {
+  const item = archive.history[0];
+  const report = archive.reports[item.id];
+  const parsed = parseReportMarkdown(report.content, report.title);
+  return {
+    id: item.id,
+    title: report.title,
+    excerpt: extractExcerpt(parsed.body),
+    image: report.hero_image || parsed.images[0]
+  };
+})();
+
+// Showcase choices are stored per browser. The "v2" keys ignore values saved by
+// the earlier version, which pointed at a report that no longer exists.
+const SHOWCASE_KEYS = {
+  id: 'showcaseV2ReportId',
+  title: 'showcaseV2Title',
+  excerpt: 'showcaseV2Excerpt',
+  image: 'showcaseV2Image'
 };
 
 function App() {
@@ -229,17 +165,18 @@ function App() {
 
   // Showcase Archive promotion states
   const [showcaseReportId, setShowcaseReportId] = useState(() => {
-    return localStorage.getItem('showcaseReportId') || 'featured-sustainability';
+    return localStorage.getItem(SHOWCASE_KEYS.id) || DEFAULT_SHOWCASE.id;
   });
   const [showcaseTitle, setShowcaseTitle] = useState(() => {
-    return localStorage.getItem('showcaseTitle') || "The Neural Network Sustainability Crisis: A Journalistic Audit";
+    return localStorage.getItem(SHOWCASE_KEYS.title) || DEFAULT_SHOWCASE.title;
   });
   const [showcaseExcerpt, setShowcaseExcerpt] = useState(() => {
-    return localStorage.getItem('showcaseExcerpt') || "An in-depth exploration of physical energy resource depletion and training data degradation under model collapse recursive loops.";
+    return localStorage.getItem(SHOWCASE_KEYS.excerpt) || DEFAULT_SHOWCASE.excerpt;
   });
   const [showcaseImage, setShowcaseImage] = useState(() => {
-    return localStorage.getItem('showcaseImage') || "https://images.unsplash.com/photo-1620712943543-bcc4688e7485?q=80&w=600&auto=format&fit=crop";
+    return localStorage.getItem(SHOWCASE_KEYS.image) || DEFAULT_SHOWCASE.image;
   });
+  const [apiOffline, setApiOffline] = useState(false);
 
   const [bypassClarification, setBypassClarification] = useState(() => {
     return localStorage.getItem('bypassClarification') === 'true';
@@ -351,9 +288,11 @@ function App() {
     try {
       const data = await fetchHistory();
       setHistory(data ?? []);
+      setApiOffline(!isApiReachable());
     } catch (err) {
       console.error(err);
-      setHistory([]);
+      setHistory(archive.history);
+      setApiOffline(true);
     }
   };
 
@@ -362,6 +301,8 @@ function App() {
       await deleteReportApi(id);
     } catch (err) {
       console.error("Failed to delete report on database:", err);
+      window.alert(err.response ? describeApiError(err, 'The report could not be deleted.') : (err.message || 'The report could not be deleted.'));
+      return;
     }
     setHistory(prev => prev.filter(item => item && item.id !== id));
     if (activeReportId === id) {
@@ -369,15 +310,11 @@ function App() {
       setActiveReportId(null);
     }
     if (showcaseReportId === id) {
-      setShowcaseReportId('featured-sustainability');
-      setShowcaseTitle("The Neural Network Sustainability Crisis: A Journalistic Audit");
-      setShowcaseExcerpt("An in-depth exploration of physical energy resource depletion and training data degradation under model collapse recursive loops.");
-      setShowcaseImage("https://images.unsplash.com/photo-1620712943543-bcc4688e7485?q=80&w=600&auto=format&fit=crop");
-      
-      localStorage.setItem('showcaseReportId', 'featured-sustainability');
-      localStorage.setItem('showcaseTitle', "The Neural Network Sustainability Crisis: A Journalistic Audit");
-      localStorage.setItem('showcaseExcerpt', "An in-depth exploration of physical energy resource depletion and training data degradation under model collapse recursive loops.");
-      localStorage.setItem('showcaseImage', "https://images.unsplash.com/photo-1620712943543-bcc4688e7485?q=80&w=600&auto=format&fit=crop");
+      setShowcaseReportId(DEFAULT_SHOWCASE.id);
+      setShowcaseTitle(DEFAULT_SHOWCASE.title);
+      setShowcaseExcerpt(DEFAULT_SHOWCASE.excerpt);
+      setShowcaseImage(DEFAULT_SHOWCASE.image);
+      Object.values(SHOWCASE_KEYS).forEach(key => localStorage.removeItem(key));
     }
   };
 
@@ -394,10 +331,10 @@ function App() {
     setShowcaseExcerpt(currentExcerpt);
     setShowcaseImage(currentImg);
 
-    localStorage.setItem('showcaseReportId', activeReportId);
-    localStorage.setItem('showcaseTitle', currentTitle);
-    localStorage.setItem('showcaseExcerpt', currentExcerpt);
-    localStorage.setItem('showcaseImage', currentImg);
+    localStorage.setItem(SHOWCASE_KEYS.id, activeReportId);
+    localStorage.setItem(SHOWCASE_KEYS.title, currentTitle);
+    localStorage.setItem(SHOWCASE_KEYS.excerpt, currentExcerpt);
+    localStorage.setItem(SHOWCASE_KEYS.image, currentImg);
   };
 
   const handleScroll = (e) => {
@@ -408,17 +345,6 @@ function App() {
       setScrollProgress(progress);
     } else {
       setScrollProgress(0);
-    }
-  };
-
-  const handleArchiveClick = async (topicTitle) => {
-    const match = (history || []).find(
-      (item) => item && item.title && item.title.toLowerCase().trim() === topicTitle.toLowerCase().trim()
-    );
-    if (match) {
-      await handleSelectHistory(match.id);
-    } else {
-      await handleGenerate(null, topicTitle);
     }
   };
 
@@ -454,7 +380,8 @@ function App() {
       if (!data.formatted_report || 
           data.formatted_report.includes("Research generation failed") || 
           data.formatted_report.includes("temporarily unavailable") || 
-          data.formatted_report.includes("No report was generated")) {
+          data.formatted_report.includes("No report was generated") ||
+          data.formatted_report.includes("Research generation could not be completed")) {
         setError("Research generation could not be completed at this time. Please try again shortly.");
         setIsLoading(false);
         return;
@@ -489,7 +416,7 @@ function App() {
       loadHistory();
     } catch (err) {
       console.error(err);
-      setError("Research generation could not be completed at this time. Please try again shortly.");
+      setError(describeApiError(err, "Research generation could not be completed at this time. Please try again shortly."));
     }
     setIsLoading(false);
   };
@@ -533,47 +460,17 @@ function App() {
       }, "");
     } catch (err) {
       console.error(err);
-      setError("Failed to load the requested report. Please try again later.");
+      setError(describeApiError(err, "Failed to load the requested report. Please try again later."));
     }
     setIsLoading(false);
   };
 
   const handleFeaturedClick = () => {
     setError(null);
-    setIsLoading(false);
     setScrollProgress(0);
     setChatOpen(false);
     setActiveNav('archives');
-    
-    if (showcaseReportId === 'featured-sustainability') {
-      const report = staticFeaturedReport;
-      setActiveReport(report.content);
-      setActiveReportId(report.id);
-      setRoute(report.route);
-      setActivityLog([]);
-      setInsights(report.insights);
-      setActiveTopic(report.title);
-      setAddedQuestions(new Set());
-      setTimestamp("June 8, 2026");
-      setSources(report.sources);
-      setChatHistory([]);
-      setActiveHeroImage(null);
-      
-      window.history.pushState({
-        activeNav: 'archives',
-        activeReportId: report.id,
-        activeReport: report.content,
-        activeTopic: report.title,
-        route: report.route,
-        insights: report.insights,
-        sources: report.sources,
-        selectedCollection: selectedCollection,
-        timestamp: "June 8, 2026",
-        activeHeroImage: null
-      }, "");
-    } else {
-      handleSelectHistory(showcaseReportId);
-    }
+    handleSelectHistory(showcaseReportId);
   };
 
   const handleNavClick = (nav) => {
@@ -656,7 +553,7 @@ function App() {
       console.error(err);
       setChatHistory(prev => {
         const newHist = [...prev];
-        newHist[newHist.length - 1].answer = 'Error: Failed to reach agent.';
+        newHist[newHist.length - 1].answer = `Error: ${describeApiError(err, 'Failed to reach agent.')}`;
         return newHist;
       });
     }
@@ -1126,7 +1023,7 @@ function App() {
   const duplicationRate = totalReports > 0 ? (((totalReports - activeQueries) / totalReports) * 100).toFixed(1) + "%" : "0%";
   
   const recentReports = getCleanedHistory()
-    .filter(item => item && item.title && !item.title.includes("Neural Network Sustainability Crisis"))
+    .filter(item => item && item.title && item.id !== showcaseReportId)
     .slice(0, 3);
 
   // Previous/Next page bindings in history
@@ -1224,6 +1121,18 @@ function App() {
                 </div>
               )}
 
+              {apiOffline && !error && (
+                <div className="error-panel" style={{ borderColor: '#d1d5db', background: 'transparent', color: '#4b5563' }}>
+                  <div className="error-header" style={{ color: '#374151' }}>
+                    <AlertCircle size={16} />
+                    <span>Live engine offline</span>
+                  </div>
+                  <div className="error-body" style={{ color: '#4b5563' }}>
+                    The research backend is asleep or offline, so new searches may not run right now. The archived reports below were generated by Poneglyph's pipeline and open normally.
+                  </div>
+                </div>
+              )}
+
               {/* Removed Trending Section to reduce clutter */}
 
               {/* MAGAZINE LAYOUT SPLIT */}
@@ -1277,29 +1186,7 @@ function App() {
                           </div>
                         ))
                       ) : (
-                        <>
-                          <div className="archive-entry-row" style={{ cursor: 'pointer' }} onClick={() => handleArchiveClick("The Semi-Permeable Web: Protecting Original Data Layers")}>
-                            <span className="archive-entry-date">05 DEC 2024</span>
-                            <div className="archive-entry-content">
-                              <h3 className="archive-entry-title">The Semi-Permeable Web: Protecting Original Data Layers</h3>
-                              <p className="archive-entry-description">Exploration of cryptographic methods to prevent automated scraping from diluting artisanal data...</p>
-                            </div>
-                          </div>
-                          <div className="archive-entry-row" style={{ cursor: 'pointer' }} onClick={() => handleArchiveClick("Quantifying the 'Vibe': Why Metrics Fail Human Intuition")}>
-                            <span className="archive-entry-date">02 DEC 2024</span>
-                            <div className="archive-entry-content">
-                              <h3 className="archive-entry-title">Quantifying the 'Vibe': Why Metrics Fail Human Intuition</h3>
-                              <p className="archive-entry-description">A critique of algorithmic sentiment analysis in the age of ironic post-modern communication...</p>
-                            </div>
-                          </div>
-                          <div className="archive-entry-row" style={{ cursor: 'pointer' }} onClick={() => handleArchiveClick("Retro-Future datasets and the curation of nostalgia")}>
-                            <span className="archive-entry-date">28 NOV 2024</span>
-                            <div className="archive-entry-content">
-                              <h3 className="archive-entry-title">Retro-Future datasets and the curation of nostalgia</h3>
-                              <p className="archive-entry-description">How early digital aesthetics are being reconstructed as gold-standard training data for Gen Alpha...</p>
-                            </div>
-                          </div>
-                        </>
+                        <p className="archive-entry-description">No archived reports yet. Run a search to create one.</p>
                       )}
                     </div>
                   </div>
@@ -1549,7 +1436,14 @@ function App() {
                 <div className="rail-actions">
                   <button 
                     className="pdf-export-btn"
-                    onClick={() => downloadPDF(activeReport, insights, chatHistory.filter(c => c.answer !== '...'))}
+                    onClick={async () => {
+                      try {
+                        await downloadPDF(activeReport, insights, chatHistory.filter(c => c.answer !== '...'));
+                      } catch (err) {
+                        console.error(err);
+                        window.alert(describeApiError(err, 'The PDF could not be generated.'));
+                      }
+                    }}
                   >
                     <Download size={16} /> Export PDF Report
                   </button>
