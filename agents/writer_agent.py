@@ -23,7 +23,27 @@ def calculate_reliability_score(url: str, source_type: str = "web") -> tuple:
         "coursera.org": 80,
         "github.com": 80,
         "reddit.com": 45,
-        "youtube.com": 50
+        "youtube.com": 50,
+        "wikipedia.org": 85,
+        "britannica.com": 90,
+        "un.org": 92,
+        "who.int": 95,
+        "formula1.com": 90,
+        "bbc.com": 90,
+        "bbc.co.uk": 90,
+        "apnews.com": 95,
+        "nytimes.com": 90,
+        "theguardian.com": 88,
+        "ieee.org": 92,
+        "acm.org": 92,
+        "sciencedirect.com": 90,
+        "springer.com": 90,
+        "imdb.com": 65,
+        "linkedin.com": 55,
+        "medium.com": 55,
+        "dev.to": 55,
+        "fandom.com": 50,
+        "quora.com": 40
     }
     
     reliability = None
@@ -43,16 +63,19 @@ def calculate_reliability_score(url: str, source_type: str = "web") -> tuple:
         else:
             reliability = 70
             
-    official_domains = ["openai.com", "anthropic.com", "google.com", "microsoft.com", "nvidia.com", "tesla.com", "deepmind.google", "sec.gov"]
-    academic_domains = ["arxiv.org", "nature.com", "science.org", "coursera.org"]
-    news_domains = ["reuters.com", "bloomberg.com", "ft.com", "wsj.com", "cnbc.com", "cnn.com"]
+    official_domains = ["openai.com", "anthropic.com", "google.com", "microsoft.com", "nvidia.com", "tesla.com", "deepmind.google", "sec.gov", "formula1.com", "un.org", "who.int"]
+    academic_domains = ["arxiv.org", "nature.com", "science.org", "coursera.org", "ieee.org", "acm.org", "sciencedirect.com", "springer.com"]
+    reference_domains = ["wikipedia.org", "britannica.com"]
+    news_domains = ["reuters.com", "bloomberg.com", "ft.com", "wsj.com", "cnbc.com", "cnn.com", "bbc.com", "bbc.co.uk", "apnews.com", "nytimes.com", "theguardian.com"]
     tech_domains = ["techcrunch.com", "theverge.com", "wired.com", "github.com"]
     community_domains = ["medium.com", "substack.com", "reddit.com", "youtube.com"]
     social_domains = ["instagram.com", "tiktok.com", "facebook.com", "twitter.com", "x.com", "pinterest.com"]
 
-    dom_type = "Community"
+    dom_type = "General Web"
     if any(d in domain for d in official_domains) or ".gov" in domain:
         dom_type = "Official"
+    elif any(domain == d or domain.endswith("." + d) for d in reference_domains):
+        dom_type = "Reference"
     elif any(d in domain for d in academic_domains) or ".edu" in domain or source_type == "arxiv":
         dom_type = "Academic"
     elif any(d in domain for d in news_domains):

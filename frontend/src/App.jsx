@@ -629,7 +629,27 @@ function App() {
       "coursera.org": 80,
       "github.com": 80,
       "reddit.com": 45,
-      "youtube.com": 50
+      "youtube.com": 50,
+      "wikipedia.org": 85,
+      "britannica.com": 90,
+      "un.org": 92,
+      "who.int": 95,
+      "formula1.com": 90,
+      "bbc.com": 90,
+      "bbc.co.uk": 90,
+      "apnews.com": 95,
+      "nytimes.com": 90,
+      "theguardian.com": 88,
+      "ieee.org": 92,
+      "acm.org": 92,
+      "sciencedirect.com": 90,
+      "springer.com": 90,
+      "imdb.com": 65,
+      "linkedin.com": 55,
+      "medium.com": 55,
+      "dev.to": 55,
+      "fandom.com": 50,
+      "quora.com": 40
     };
 
     let score = null;
@@ -654,16 +674,19 @@ function App() {
       }
     }
 
-    const officialDomains = ["openai.com", "anthropic.com", "google.com", "microsoft.com", "nvidia.com", "tesla.com", "deepmind.google", "sec.gov"];
-    const academicDomains = ["arxiv.org", "nature.com", "science.org", "coursera.org"];
-    const newsDomains = ["reuters.com", "bloomberg.com", "ft.com", "wsj.com", "cnbc.com", "cnn.com"];
+    const officialDomains = ["openai.com", "anthropic.com", "google.com", "microsoft.com", "nvidia.com", "tesla.com", "deepmind.google", "sec.gov", "formula1.com", "un.org", "who.int"];
+    const academicDomains = ["arxiv.org", "nature.com", "science.org", "coursera.org", "ieee.org", "acm.org", "sciencedirect.com", "springer.com"];
+    const referenceDomains = ["wikipedia.org", "britannica.com"];
+    const newsDomains = ["reuters.com", "bloomberg.com", "ft.com", "wsj.com", "cnbc.com", "cnn.com", "bbc.com", "bbc.co.uk", "apnews.com", "nytimes.com", "theguardian.com"];
     const techDomains = ["techcrunch.com", "theverge.com", "wired.com", "github.com"];
     const communityDomains = ["medium.com", "substack.com", "reddit.com", "youtube.com"];
     const socialDomains = ["instagram.com", "tiktok.com", "facebook.com", "twitter.com", "x.com", "pinterest.com"];
 
-    let type = "Community";
+    let type = "General Web";
     if (officialDomains.some(d => domain === d || domain.endsWith("." + d)) || domain.includes(".gov")) {
       type = "Official";
+    } else if (referenceDomains.some(d => domain === d || domain.endsWith("." + d))) {
+      type = "Reference";
     } else if (academicDomains.some(d => domain === d || domain.endsWith("." + d)) || domain.includes(".edu") || route === 'ARXIV') {
       type = "Academic";
     } else if (newsDomains.some(d => domain === d || domain.endsWith("." + d))) {
@@ -676,7 +699,7 @@ function App() {
     } else if (socialDomains.some(d => domain === d || domain.endsWith("." + d))) {
       type = "Social Media";
     } else {
-      type = "Community";
+      type = "General Web";
     }
 
     return { score, type };

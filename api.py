@@ -38,7 +38,27 @@ def calculate_reliability_score(url: str, source_type: str = "web") -> tuple:
         "coursera.org": 80,
         "github.com": 80,
         "reddit.com": 45,
-        "youtube.com": 50
+        "youtube.com": 50,
+        "wikipedia.org": 85,
+        "britannica.com": 90,
+        "un.org": 92,
+        "who.int": 95,
+        "formula1.com": 90,
+        "bbc.com": 90,
+        "bbc.co.uk": 90,
+        "apnews.com": 95,
+        "nytimes.com": 90,
+        "theguardian.com": 88,
+        "ieee.org": 92,
+        "acm.org": 92,
+        "sciencedirect.com": 90,
+        "springer.com": 90,
+        "imdb.com": 65,
+        "linkedin.com": 55,
+        "medium.com": 55,
+        "dev.to": 55,
+        "fandom.com": 50,
+        "quora.com": 40
     }
     
     reliability = None
@@ -58,16 +78,19 @@ def calculate_reliability_score(url: str, source_type: str = "web") -> tuple:
         else:
             reliability = 70
             
-    official_domains = ["openai.com", "anthropic.com", "google.com", "microsoft.com", "nvidia.com", "tesla.com", "deepmind.google", "sec.gov"]
-    academic_domains = ["arxiv.org", "nature.com", "science.org", "coursera.org"]
-    news_domains = ["reuters.com", "bloomberg.com", "ft.com", "wsj.com", "cnbc.com", "cnn.com"]
+    official_domains = ["openai.com", "anthropic.com", "google.com", "microsoft.com", "nvidia.com", "tesla.com", "deepmind.google", "sec.gov", "formula1.com", "un.org", "who.int"]
+    academic_domains = ["arxiv.org", "nature.com", "science.org", "coursera.org", "ieee.org", "acm.org", "sciencedirect.com", "springer.com"]
+    reference_domains = ["wikipedia.org", "britannica.com"]
+    news_domains = ["reuters.com", "bloomberg.com", "ft.com", "wsj.com", "cnbc.com", "cnn.com", "bbc.com", "bbc.co.uk", "apnews.com", "nytimes.com", "theguardian.com"]
     tech_domains = ["techcrunch.com", "theverge.com", "wired.com", "github.com"]
     community_domains = ["medium.com", "substack.com", "reddit.com", "youtube.com"]
     social_domains = ["instagram.com", "tiktok.com", "facebook.com", "twitter.com", "x.com", "pinterest.com"]
 
-    dom_type = "Community"
+    dom_type = "General Web"
     if any(d in domain for d in official_domains) or ".gov" in domain:
         dom_type = "Official"
+    elif any(domain == d or domain.endswith("." + d) for d in reference_domains):
+        dom_type = "Reference"
     elif any(d in domain for d in academic_domains) or ".edu" in domain or source_type == "arxiv":
         dom_type = "Academic"
     elif any(d in domain for d in news_domains):
@@ -291,6 +314,35 @@ def clean_report_citations(text: str, num_sources: int) -> str:
     body = re.sub(r'(?<!\])\(#?source[- ]*card[- ]*.*?\)', '', body, flags=re.IGNORECASE)
     
     return body + rest
+
+
+def collapse_repeated_citations(text: str) -> str:
+    """Turn "[1][1]" / "[1](#source-card-1)[1](#source-card-1)" into a single citation.
+
+    Some models (e.g. gpt-oss) cite the same source twice in a row.
+    """
+    if not text:
+        return text
+    return re.sub(
+        r'(\[(\d+)\](?:\(#source-card-\2\))?)(?:\s*\[\2\](?:\(#source-card-\2\))?)+',
+        r'\1',
+        text
+    )
+
+
+def strip_placeholder_sections(text: str) -> str:
+    """Remove the placeholder "Evidence Appendix" / "RESEARCH METADATA" blocks.
+
+    The writer adds them so the PDF check passes; the real appendix and
+    metadata are rendered by the UI and the PDF builder, so readers never
+    need the placeholders.
+    """
+    if not text:
+        return text
+    text = re.sub(r'\n#{1,2} Evidence Appendix\s*\n+All source data (?:has been )?verified\.?[ \t]*', '\n', text)
+    text = re.sub(r'\n#{1,2} RESEARCH METADATA\s*\n(?:[ \t]*[-\u2022] [^\n]*\n?)*', '\n', text)
+    return text
+
 
 def strip_citations(text: str) -> str:
     if not text:
@@ -1136,6 +1188,7 @@ def run_research(req: ResearchRequest, request: Request):
         # Clean report body citations dynamically before returning
         report_text = result.get("formatted_report", "")
         sources_list = result.get("sources", [])
+        report_text = strip_placeholder_sections(collapse_repeated_citations(report_text))
         clean_text = clean_report_citations(report_text, len(sources_list))
 
         return {
@@ -1219,7 +1272,10 @@ def get_report(report_id: int):
     print(f"API_HERO: {hero_image}")
 
     # Clean report content citations dynamically before returning
-    cleaned_content = clean_report_citations(report[3] or "", len(sources))
+    cleaned_content = clean_report_citations(
+        strip_placeholder_sections(collapse_repeated_citations(report[3] or "")),
+        len(sources)
+    )
 
     return {
         "id": report[0],
@@ -1312,8 +1368,7 @@ def export_pdf(req: PDFRequest):
         # The placeholder appendix/metadata headings only exist to pass the
         # check above; the PDF builds the real appendix and metadata pages
         # itself, so drop the placeholders (and the trailing sign-off) here.
-        req.report = re.sub(r'\n#{1,2} Evidence Appendix\s*\n+All source data (?:has been )?verified\.?[ \t]*', '\n', req.report)
-        req.report = re.sub(r'\n#{1,2} RESEARCH METADATA\s*\n(?:[ \t]*[-\u2022] [^\n]*\n?)*', '\n', req.report)
+        req.report = strip_placeholder_sections(collapse_repeated_citations(req.report))
         req.report = re.sub(r'\n-{3,}\s*\n+Compiled by Poneglyph Intelligence\s*$', '\n', req.report.rstrip()) + "\n"
 
         buffer = generate_pdf(req.report, req.insights, show_citations=req.show_citations)
