@@ -15,6 +15,7 @@ from typing import List, Dict, Any, Optional
 from graph import graph
 from memory.database import get_history, get_report_by_id, init_db, delete_report_by_id
 from agents.chat_agent import chat_with_report
+from agents.citations import normalize_citations
 
 def calculate_reliability_score(url: str, source_type: str = "web") -> tuple:
     if not url:
@@ -292,7 +293,7 @@ def clean_report_citations(text: str, num_sources: int) -> str:
         flags=re.IGNORECASE
     )
     body = re.sub(
-        r'\(\s*#?(?:source[- ]*card|source)[- ]*(\d+)\s*\)',
+        r'(?<!\])\(\s*#?(?:source[- ]*card|source)[- ]*(\d+)\s*\)',
         r'[\1]',
         body,
         flags=re.IGNORECASE
@@ -1187,8 +1188,10 @@ def run_research(req: ResearchRequest, request: Request):
 
         # Clean report body citations dynamically before returning
         report_text = result.get("formatted_report", "")
-        sources_list = result.get("sources", [])
-        report_text = strip_placeholder_sections(collapse_repeated_citations(report_text))
+        from graph import compact_sources
+        sources_list = compact_sources(result.get("sources", []))
+        from agents.citations import normalize_citations
+        report_text = strip_placeholder_sections(normalize_citations(report_text, len(sources_list)))
         clean_text = clean_report_citations(report_text, len(sources_list))
 
         return {
@@ -1273,7 +1276,7 @@ def get_report(report_id: int):
 
     # Clean report content citations dynamically before returning
     cleaned_content = clean_report_citations(
-        strip_placeholder_sections(collapse_repeated_citations(report[3] or "")),
+        strip_placeholder_sections(normalize_citations(report[3] or "", len(sources))),
         len(sources)
     )
 

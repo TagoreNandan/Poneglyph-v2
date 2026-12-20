@@ -19,7 +19,7 @@ Only `GROQ_API_KEY` and `TAVILY_API_KEY` are needed (both have free tiers). `GEM
 
 ## Deploy
 
-- **Backend:** any host that runs a `Procfile` (Railway, Render, etc.). Set the env vars from `.env.example`. On first start an empty database is seeded with the archived reports in `data/seed_reports.json`.
+- **Backend:** any host that runs a `Procfile` (Railway, Render, etc.). Set the env vars from `.env.example`. On first start an empty database is seeded with the archived reports in `data/seed_reports.json`. To keep generated reports across deploys, attach a volume to the service (any mount path, e.g. `/data`); the app detects Railway's `RAILWAY_VOLUME_MOUNT_PATH` and stores the database there. `DB_PATH` overrides the location.
 - **Frontend:** Vercel, root `frontend/`, with `VITE_API_URL` set to the backend URL.
 
 The frontend also bundles the archived reports (`frontend/src/archive/archive.json`), so the archive stays browsable when the backend is asleep or offline.

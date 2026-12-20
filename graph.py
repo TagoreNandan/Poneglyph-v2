@@ -546,6 +546,9 @@ def research_node(state: ResearchState):
         route=state.get("route", "WEB")
     )
 
+    from agents.citations import normalize_citations
+    report = normalize_citations(report, len(state.get("sources") or state.get("processed_sources") or []))
+
     log = state.get("activity_log", []) + [{"agent": "Research Agent", "action": "Generated draft report"}]
 
     return {
@@ -1269,6 +1272,20 @@ def fetch_report_images(topic: str) -> list:
     return selected_images
 
 
+def compact_sources(sources: list) -> list:
+    """Drop full page text before storing/returning sources (it can be ~70 KB per report)."""
+    out = []
+    for src in sources or []:
+        if not isinstance(src, dict):
+            out.append(src)
+            continue
+        item = {k: v for k, v in src.items() if k != "raw_content"}
+        if isinstance(item.get("content"), str):
+            item["content"] = item["content"][:600]
+        out.append(item)
+    return out
+
+
 def writer_node(state: ResearchState):
     print("WRITER NODE EXECUTED")
     critic_data = state.get("critic_report") or {}
@@ -1322,7 +1339,7 @@ def writer_node(state: ResearchState):
             query=state["query"],
             route=state["route"],
             report=formatted_report,
-            sources=state.get("sources", []),
+            sources=compact_sources(state.get("sources", [])),
             insights=insights,
             hero_image=hero_image
         )

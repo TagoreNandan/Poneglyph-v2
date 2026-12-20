@@ -766,6 +766,9 @@ Provide a closing summary.
     
     backoff = [2, 5, 10]
     
+    from agents.citations import CITATION_RULES
+    prompt = prompt + CITATION_RULES
+
     for i, (provider_name, func, model) in enumerate(providers):
         for attempt in range(4): # 1 initial + 3 retries
             start_time = time.time()

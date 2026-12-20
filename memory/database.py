@@ -1,7 +1,12 @@
+import os
 import sqlite3
 from pathlib import Path
 
-DB_NAME = "memory/research.db"
+# Where the SQLite file lives. On Railway, attach a volume to the service and
+# reports persist across deploys automatically (Railway sets
+# RAILWAY_VOLUME_MOUNT_PATH). DB_PATH overrides both.
+_volume = os.getenv("RAILWAY_VOLUME_MOUNT_PATH")
+DB_NAME = os.getenv("DB_PATH") or (os.path.join(_volume, "research.db") if _volume else "memory/research.db")
 
 
 import json

@@ -116,7 +116,7 @@ def clean_report_citations(text: str, num_sources: int) -> str:
     )
     # 2. (source-card-1) or (#source-card-1) -> [1]
     body = re.sub(
-        r'\(\s*#?(?:source[- ]*card|source)[- ]*(\d+)\s*\)',
+        r'(?<!\])\(\s*#?(?:source[- ]*card|source)[- ]*(\d+)\s*\)',
         r'[\1]',
         body,
         flags=re.IGNORECASE
